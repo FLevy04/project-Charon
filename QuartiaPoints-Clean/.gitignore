@@ -1,0 +1,5 @@
+# Jangan commit ini ke git
+node_modules/
+.env
+data/
+*.log

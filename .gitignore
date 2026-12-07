@@ -1,5 +1,25 @@
-# Jangan commit ini ke git
+# ===== Umum =====
 node_modules/
 .env
 data/
 *.log
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ===== Folder kerja lama (bukan versi bersih) — tidak di-upload =====
+/QuartiaPoints/
+/QuartiaStreamerBot/
+
+# ===== File .md asli (dokumentasi kerja) — tidak di-upload =====
+/Add Points From Chat Window Button.md
+/Command-Sample Redeem.md
+/Command-Youtube Gift Points Actions With Username.md
+/Commands-CheckUserPointBalance.md
+/Gacha.md
+/PointsSQLiteCore.md
+/PresentViewer.md
+/RemovePointsForRedeem.md
+/StreamerCommands-SetPointsName.md
+/firstword.md

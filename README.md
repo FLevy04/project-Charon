@@ -1,73 +1,63 @@
-# Quartia Points — Bank SQLite
+# Quartia Points — Sistem Poin Streamer.bot (Bank + Kasir)
 
-Backend **Bank** poin untuk sistem poin **Streamer.bot (Kasir)**.
-Menyimpan saldo & riwayat transaksi di **SQLite**, terpisah dari Streamer.bot.
+Sistem poin berbasis **Bank SQLite** di luar Streamer.bot, dengan **Streamer.bot
+sebagai kasir**. Data poin terpusat, mudah dilihat, dibandingkan, dan dibackup.
 
-## Fitur
+## Arsitektur
 
-- Tambah poin (credit)
-- Cek saldo (balance) + decay (check)
-- Potong poin atomik (spend, untuk redeem)
-- Transfer antar user (gift)
-- Gacha (mesin pengganda, RNG bank-side & atomik)
-- Decay ("Poin Basi") — diterapkan otomatis di spend/transfer/gacha/check
-- Leaderboard & riwayat transaksi
+```
+┌───────────────────────┐   HTTP (X-API-Key)   ┌────────────────────────┐
+│  Streamer.bot (Kasir) │ ───────────────────► │  Bank (Node.js/SQLite)  │
+│   • chat YouTube       │                      │   • saldo & riwayat      │
+│   • semua logika fitur │                      │   • decay, gacha, dsb.  │
+└───────────────────────┘                      └────────────────────────┘
+```
 
-## Teknologi
+- **Bank** = satu-satunya sumber kebenaran untuk saldo & transaksi (SQLite).
+- **Kasir** = Streamer.bot; memegang semua logika system & efek redeem.
+- Integrasi lewat HTTP + header `X-API-Key`.
 
-- Node.js 18+
-- Express 4
-- better-sqlite3
+## Isi Repo
 
-## Setup & menjalankan
+| Folder | Isi |
+|--------|-----|
+| `QuartiaPoints-Clean/` | **Bank** (Node.js + Express + SQLite) — versi bersih untuk deploy |
+| `QuartiaStreamerBot-Clean/` | **Template C#** untuk Streamer.bot — versi bersih |
 
+> `QuartiaPoints/` dan `QuartiaStreamerBot/` (tanpa "-Clean") adalah folder kerja
+> aktif; isi bersih adalah versi yang siap di-upload/shared.
+
+## Mulai Cepat
+
+**1. Jalankan Bank:**
 ```bash
-cd quartia-points
+cd QuartiaPoints-Clean
 npm install
-cp .env.example .env   # lalu isi API_SECRET
+cp .env.example .env   # isi API_SECRET dengan string acak/kuat
 npm start
 ```
 
-Default: `http://localhost:4440`
+**2. Set Global Variable di Streamer.bot:**
+- `QuartiaApiKey` = nilai `API_SECRET` dari `.env` Bank.
 
-## Variabel environment (file `.env`)
+**3. Pasang template C#** ke action yang sesuai (lihat `QuartiaStreamerBot-Clean/README.md`).
 
-| Nama | Keterangan |
-|------|-----------|
-| `PORT` | Port server (default 4440) |
-| `DB_PATH` | Lokasi file SQLite (default `data/quartia.db`) |
-| `API_SECRET` | Kunci API; jika diisi, semua request wajib header `X-API-Key` |
+## Fitur
 
-## Endpoint
+- First Word (+100), PresentViewer (+10/menit)
+- Redeem (potong atomik, cek + potong dalam satu transaksi)
+- Check Balance + decay ("poin basi")
+- Gift Points (transfer antar user)
+- Gacha 2.0 (RNG bank-side, rate dinamis, hasil bersih)
+- Decay diterapkan di semua alur, dengan notifikasi ke user
+- Leaderboard & riwayat transaksi (untuk web)
 
-| Method | Path | Fungsi |
-|--------|------|--------|
-| GET | `/health` | Health check |
-| POST | `/api/credit` | Tambah poin `{username, amount, reason}` |
-| GET | `/api/balance/:username` | Baca saldo |
-| GET | `/api/check/:username` | Cek saldo + decay |
-| POST | `/api/spend` | Potong atomik `{username, amount}` (redeem) |
-| POST | `/api/transfer` | Gift `{from, to, amount}` |
-| POST | `/api/gacha` | Gacha `{username, bet}` |
-| GET | `/api/leaderboard` | Top user `?limit=&offset=` |
-| GET | `/api/log/:username` | Riwayat transaksi user |
+## Endpoint Bank
 
-Contoh:
-```bash
-curl -X POST localhost:4440/api/credit \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: <secret>" \
-  -d '{"username":"budi","amount":100,"reason":"firstword"}'
-```
+Lihat `QuartiaPoints-Clean/README.md` untuk daftar lengkap endpoint.
 
-## Gacha
+## Keamanan
 
-- Rate dinamis: saldo kecil → lebih beruntung, saldo besar → lebih berisiko.
-- Konfigurasi tier ada di tabel `gacha_config` (edit via SQLite Viewer, tanpa restart).
-- Seeder default terisi otomatis.
-
-## Catatan
-
-- WAL mode; file DB dibuat otomatis di `data/quartia.db`.
-- Proteksi via `API_SECRET` (header `X-API-Key`).
-- Untuk produksi publik, letakkan di belakang reverse-proxy + HTTPS.
+- `API_SECRET` di `.env`; semua request wajib header `X-API-Key`.
+- Jangan pernah commit `.env` atau file DB (`data/`).
+- Untuk produksi publik, gunakan reverse-proxy + HTTPS.

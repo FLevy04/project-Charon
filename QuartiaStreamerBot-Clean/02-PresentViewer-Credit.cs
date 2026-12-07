@@ -1,0 +1,72 @@
+// PresentViewer — tambah poin per user (ganti SetYouTubeUserVarById).
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Text;
+using Newtonsoft.Json;
+
+public class CPHInline
+{
+    private const string BankBase = "http://localhost:4440";
+    private static readonly HttpClient Client = new HttpClient();
+
+    public bool Execute()
+    {
+        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            CPH.LogInfo("[Bank|PresentViewer] ERROR: Global 'QuartiaApiKey' kosong.");
+            return false;
+        }
+        Client.DefaultRequestHeaders.Remove("X-API-Key");
+        Client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+
+        string isLive;
+        CPH.TryGetArg("isLive", out isLive);
+        if (isLive == null)
+        {
+            CPH.ShowToastNotification(" ", "Present Viewers - Arg Missing", "isLive missing.", "");
+            return false;
+        }
+        if (isLive != "True") return true;
+
+        if (!args.ContainsKey("users")) return false;
+        var users = (List<Dictionary<string, object>>)args["users"];
+
+        int pointsPerMinute = 10;
+        if (args.ContainsKey("pointsPerMinute"))
+            int.TryParse(args["pointsPerMinute"].ToString(), out pointsPerMinute);
+
+        var processedUsers = new HashSet<string>();
+
+        foreach (var user in users)
+        {
+            string currentUser, currentId;
+            try
+            {
+                currentUser = (user["userName"] ?? "").ToString();
+                currentId = (user["id"] ?? "").ToString();
+            }
+            catch { continue; }
+
+            if (string.IsNullOrEmpty(currentUser) || string.IsNullOrEmpty(currentId)) continue;
+            if (!processedUsers.Add(currentId)) continue;
+
+            try
+            {
+                var payload = new { username = currentUser, amount = pointsPerMinute, reason = "presentviewer" };
+                string json = JsonConvert.SerializeObject(payload);
+                var content = new StringContent(json, Encoding.UTF8, "application/json");
+                HttpResponseMessage resp = Client.PostAsync(BankBase + "/api/credit", content)
+                                                  .GetAwaiter().GetResult();
+                if ((int)resp.StatusCode != 200)
+                    CPH.LogInfo($"[Bank|PresentViewer] Gagal {currentUser}: {(int)resp.StatusCode}");
+            }
+            catch (Exception ex)
+            {
+                CPH.LogInfo($"[Bank|PresentViewer] ERROR {currentUser}: {ex.Message}");
+            }
+        }
+        return true;
+    }
+}

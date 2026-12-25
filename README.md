@@ -77,12 +77,6 @@ environment variables, decay rules, and gacha configuration.
 | GET | `/api/leaderboard` | Top balances |
 | GET | `/api/log/:username` | Transaction history |
 
-## Security
-
-- `API_SECRET` lives in `backend/.env`; all `/api/*` requests require `X-API-Key`.
-- Never commit `.env` or database files (`data/`).
-- For public deployments, put Charon Bank behind a reverse proxy with HTTPS.
-
 ## License
 
 MIT — see [LICENSE](LICENSE).

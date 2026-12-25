@@ -1,4 +1,4 @@
-// Add Points (button) — tambah poin manual via Bank (ganti SetYouTubeUserVarById).
+// Add Points (button) — manually credit points through Charon Bank (replaces SetYouTubeUserVarById).
 using System;
 using System.Net.Http;
 using System.Text;
@@ -11,10 +11,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|AddPoints] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|AddPoints] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
 
@@ -66,7 +66,7 @@ public class CPHInline
         catch (Exception ex)
         {
             CPH.SetArgument("invalidAmount", "True");
-            CPH.LogInfo($"[Bank|AddPoints] ERROR: {ex.Message}");
+            CPH.LogInfo($"[Charon|AddPoints] ERROR: {ex.Message}");
             return true;
         }
     }

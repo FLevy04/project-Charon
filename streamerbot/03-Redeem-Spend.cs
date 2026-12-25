@@ -1,4 +1,4 @@
-// Logic Redeem — potong poin atomik via Bank (ganti blok cek & potong).
+// Redeem logic — atomically deduct points through Charon Bank (replaces check & deduct block).
 using System;
 using System.Net.Http;
 using System.Text;
@@ -11,10 +11,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|Redeem] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|Redeem] ERROR: Global variable 'CharonApiKey' is empty.");
             CPH.SetArgument("SpentOk", "False");
             return true;
         }
@@ -22,7 +22,7 @@ public class CPHInline
         int pointsCost = ReadPointsCost();
         if (pointsCost <= 0)
         {
-            CPH.LogInfo("[Bank|Redeem] ERROR: PointsCost tidak valid.");
+            CPH.LogInfo("[Charon|Redeem] ERROR: Invalid PointsCost.");
             CPH.SetArgument("SpentOk", "False");
             return true;
         }
@@ -53,7 +53,7 @@ public class CPHInline
 
                     int decayLost = (int)(j["decay"]?["lost"] ?? 0);
                     if (decayLost > 0)
-                        CPH.SendYouTubeMessage($"@{userName}, sepertinya {decayLost:N0} poin kamu basi 🥀");
+                        CPH.SendYouTubeMessage($"@{userName}, it looks like {decayLost:N0} of your points went stale 🥀");
                     return true;
                 }
 
@@ -63,7 +63,7 @@ public class CPHInline
         }
         catch (Exception ex)
         {
-            CPH.LogInfo($"[Bank|Redeem] ERROR: {ex.Message}");
+            CPH.LogInfo($"[Charon|Redeem] ERROR: {ex.Message}");
             CPH.SetArgument("SpentOk", "False");
             return true;
         }

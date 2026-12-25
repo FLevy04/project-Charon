@@ -1,4 +1,4 @@
-// Check Balance — cek saldo + decay via Bank (ganti C# hitung decay).
+// Check Balance — read balance + apply decay through Charon Bank (replaces local decay C#).
 using System;
 using System.Net.Http;
 using Newtonsoft.Json.Linq;
@@ -9,10 +9,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|Check] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|Check] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
 
@@ -44,7 +44,7 @@ public class CPHInline
         }
         catch (Exception ex)
         {
-            CPH.LogInfo($"[Bank|Check] ERROR: {ex.Message}");
+            CPH.LogInfo($"[Charon|Check] ERROR: {ex.Message}");
             return false;
         }
     }

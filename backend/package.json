@@ -1,11 +1,12 @@
 {
-  "name": "quartia-points",
+  "name": "project-charon",
   "version": "1.0.0",
-  "description": "Bank poin SQLite untuk Streamer.bot (Kasir) — Quartia Points",
+  "description": "Charon Bank: a SQLite-backed points ledger API for Streamer.bot",
+  "private": true,
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js && node test/api.test.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",

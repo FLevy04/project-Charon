@@ -1,17 +1,21 @@
 const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
+const config = require('./config');
 
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'quartia.db');
+// ---------------------------------------------------------------------------
+// Database setup
+// ---------------------------------------------------------------------------
+
+const DB_PATH = config.dbPath;
 const DB_DIR = path.dirname(DB_PATH);
 if (!fs.existsSync(DB_DIR)) fs.mkdirSync(DB_DIR, { recursive: true });
 
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 
-// ---------------------------------------------------------------------------
-// Skema
-// ---------------------------------------------------------------------------
+// Schema: users hold balances, points_log is the immutable ledger,
+// gacha_config stores the configurable multiplier tiers.
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,62 +48,62 @@ db.exec(`
   );
 `);
 
-// Seeder default gacha_config (hanya jika kosong).
+// Seed the default gacha tiers only when the table is empty.
+// Tiers can be tuned later with a SQLite editor without restarting the server.
 if (db.prepare('SELECT COUNT(*) AS n FROM gacha_config').get().n === 0) {
-  const ins = db.prepare(`
+  const insertTier = db.prepare(`
     INSERT INTO gacha_config (tier, roll_min, roll_max, mult_min, mult_max, label)
     VALUES (@tier, @roll_min, @roll_max, @mult_min, @mult_max, @label)
   `);
-  const seed = [
-    { tier: 'hangus',   roll_min: 1,  roll_max: 35, mult_min: 0.00, mult_max: 0.00, label: 'Hangus' },
-    { tier: 'sebagian', roll_min: 36, roll_max: 55, mult_min: -0.50, mult_max: -0.25, label: 'Sebagian Hangus' },
-    { tier: 'kecil',    roll_min: 56, roll_max: 75, mult_min: 0.05, mult_max: 0.30, label: 'Berkembang Kecil' },
-    { tier: 'normal',    roll_min: 76, roll_max: 90, mult_min: 0.30, mult_max: 0.60, label: 'Berkembang Normal' },
-    { tier: 'besar',     roll_min: 91, roll_max: 98, mult_min: 0.60, mult_max: 1.00, label: 'Berkembang Besar' },
-    { tier: 'jackpot',   roll_min: 99, roll_max: 100, mult_min: 1.00, mult_max: 2.00, label: 'Jackpot' },
+  const defaultTiers = [
+    { tier: 'burned',  roll_min: 1,  roll_max: 35, mult_min: 0.00, mult_max: 0.00, label: 'Burned' },
+    { tier: 'partial', roll_min: 36, roll_max: 55, mult_min: -0.50, mult_max: -0.25, label: 'Partial Burn' },
+    { tier: 'small',   roll_min: 56, roll_max: 75, mult_min: 0.05, mult_max: 0.30, label: 'Small Growth' },
+    { tier: 'normal',  roll_min: 76, roll_max: 90, mult_min: 0.30, mult_max: 0.60, label: 'Normal Growth' },
+    { tier: 'large',   roll_min: 91, roll_max: 98, mult_min: 0.60, mult_max: 1.00, label: 'Large Growth' },
+    { tier: 'jackpot', roll_min: 99, roll_max: 100, mult_min: 1.00, mult_max: 2.00, label: 'Jackpot' },
   ];
-  const tx = db.transaction(() => seed.forEach(s => ins.run(s)));
-  tx();
+  db.transaction(() => defaultTiers.forEach((tier) => insertTier.run(tier)))();
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-// Pastikan user ada; buat baru (saldo 0) jika belum.
-function ensureUser(username, platform_id = null) {
+/** Return the user row, creating a zero-balance user if needed. */
+function ensureUser(username, platformId = null) {
   const clean = String(username || '').trim();
-  if (!clean) throw new Error('username wajib diisi');
+  if (!clean) throw new Error('username is required');
 
   const existing = db.prepare('SELECT * FROM users WHERE username = ?').get(clean);
   if (existing) {
-    db.prepare('UPDATE users SET last_seen = datetime(\'now\') WHERE username = ?').run(clean);
+    db.prepare("UPDATE users SET last_seen = datetime('now') WHERE username = ?").run(clean);
     return existing;
   }
 
   const info = db
-    .prepare('INSERT INTO users (username, platform_id, last_seen) VALUES (?, ?, datetime(\'now\'))')
-    .run(clean, platform_id || null);
+    .prepare("INSERT INTO users (username, platform_id, last_seen) VALUES (?, ?, datetime('now'))")
+    .run(clean, platformId || null);
   return db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
 }
 
-// Catat transaksi.
+/** Append an entry to the transaction ledger. */
 function logTransaction(username, delta, reason, note = null) {
   db.prepare('INSERT INTO points_log (username, delta, reason, note) VALUES (?, ?, ?, ?)')
     .run(String(username).trim(), delta, reason, note);
 }
 
 // ---------------------------------------------------------------------------
-// Fungsi inti
+// Core operations
 // ---------------------------------------------------------------------------
 
-// Tambah poin.
+/** Credit points to a user. */
 function addPoints({ username, amount, reason, note = null, platform_id = null }) {
   const amountInt = Math.floor(Number(amount) || 0);
-  if (amountInt <= 0) return { ok: false, error: 'amount harus positif' };
+  if (amountInt <= 0) return { ok: false, error: 'amount must be positive' };
 
   const user = ensureUser(username, platform_id);
-  db.prepare('UPDATE users SET total_points = total_points + ?, last_seen = datetime(\'now\') WHERE id = ?')
+  db.prepare("UPDATE users SET total_points = total_points + ?, last_seen = datetime('now') WHERE id = ?")
     .run(amountInt, user.id);
   logTransaction(user.username, amountInt, reason, note);
 
@@ -107,40 +111,38 @@ function addPoints({ username, amount, reason, note = null, platform_id = null }
   return { ok: true, username: updated.username, balance: updated.total_points, added: amountInt };
 }
 
-// Potong poin atomik (redeem). Aplikasikan decay dulu.
+/** Deduct points atomically (redeem). Decay is applied before the balance check. */
 function spendPoints({ username, amount, reason, note = null, platform_id = null }) {
   const amountInt = Math.floor(Number(amount) || 0);
-  if (amountInt < 0) return { ok: false, error: 'amount tidak boleh negatif' };
+  if (amountInt < 0) return { ok: false, error: 'amount cannot be negative' };
   if (amountInt === 0) {
-    return { ok: true, username: String(username).trim(), balance: getBalance(username).balance, spent: 0 };
+    return { ok: true, username: String(username).trim(), balance: getBalance(username).balance, spent: 0, decay: { tier: 0, lost: 0, applied: false } };
   }
 
   const tx = db.transaction(() => {
     const user = ensureUser(username, platform_id);
-    let current = user.total_points;
-
-    const decay = applyDecay(username, current);
-    current = decay.balance;
+    const decay = applyDecay(username, user.total_points);
+    let current = decay.balance;
     if (decay.lost > 0) logTransaction(username, -decay.lost, 'decay', `Tier ${decay.tier}`);
 
     if (current < amountInt) {
-      return { ok: false, error: 'insufficient', username, balance: current, decay };
+      return { ok: false, error: 'insufficient', username: user.username, balance: current, decay };
     }
 
     const newBalance = current - amountInt;
-    db.prepare('UPDATE users SET total_points = ?, last_seen = datetime(\'now\') WHERE id = ?')
+    db.prepare("UPDATE users SET total_points = ?, last_seen = datetime('now') WHERE id = ?")
       .run(newBalance, user.id);
-    logTransaction(username, -amountInt, reason, note);
+    logTransaction(user.username, -amountInt, reason, note);
 
-    return { ok: true, username, balance: newBalance, spent: amountInt, decay };
+    return { ok: true, username: user.username, balance: newBalance, spent: amountInt, decay };
   });
   return tx();
 }
 
-// Transfer antar user (gift). Decay pada saldo pengirim.
-function transferPoints({ fromUsername, toUsername, amount, note = null }) {
+/** Transfer points between users (gift). Decay is applied to the sender first. */
+function transferPoints({ fromUsername, toUsername, amount, reason = 'gift-out', note = null }) {
   const amountInt = Math.floor(Number(amount) || 0);
-  if (amountInt <= 0) return { ok: false, error: 'amount harus positif' };
+  if (amountInt <= 0) return { ok: false, error: 'amount must be positive' };
 
   const tx = db.transaction(() => {
     const from = ensureUser(fromUsername);
@@ -148,22 +150,21 @@ function transferPoints({ fromUsername, toUsername, amount, note = null }) {
 
     if (from.id === to.id) return { ok: false, error: 'cannot-gift-self' };
 
-    let fromCurrent = from.total_points;
-    const decay = applyDecay(fromUsername, fromCurrent);
-    fromCurrent = decay.balance;
-    if (decay.lost > 0) logTransaction(fromUsername, -decay.lost, 'decay', `Tier ${decay.tier}`);
+    const decay = applyDecay(from.username, from.total_points);
+    let fromCurrent = decay.balance;
+    if (decay.lost > 0) logTransaction(from.username, -decay.lost, 'decay', `Tier ${decay.tier}`);
 
     if (fromCurrent < amountInt) {
-      return { ok: false, error: 'insufficient', username: fromUsername, balance: fromCurrent, decay };
+      return { ok: false, error: 'insufficient', username: from.username, balance: fromCurrent, decay };
     }
 
-    db.prepare('UPDATE users SET total_points = ?, last_seen = datetime(\'now\') WHERE id = ?')
+    db.prepare("UPDATE users SET total_points = ?, last_seen = datetime('now') WHERE id = ?")
       .run(fromCurrent - amountInt, from.id);
-    db.prepare('UPDATE users SET total_points = total_points + ?, last_seen = datetime(\'now\') WHERE id = ?')
+    db.prepare("UPDATE users SET total_points = total_points + ?, last_seen = datetime('now') WHERE id = ?")
       .run(amountInt, to.id);
 
-    logTransaction(fromUsername, -amountInt, 'gift-out', `ke ${to.username}`);
-    logTransaction(toUsername, amountInt, 'gift-in', `dari ${from.username}`);
+    logTransaction(from.username, -amountInt, reason, note || `to ${to.username}`);
+    logTransaction(to.username, amountInt, 'gift-in', `from ${from.username}`);
 
     const fromUpdated = db.prepare('SELECT * FROM users WHERE id = ?').get(from.id);
     const toUpdated = db.prepare('SELECT * FROM users WHERE id = ?').get(to.id);
@@ -179,90 +180,96 @@ function transferPoints({ fromUsername, toUsername, amount, note = null }) {
   return tx();
 }
 
-// Baca saldo (tanpa mutasi).
+/** Read the balance without mutating state (no decay applied). */
 function getBalance(username) {
   const user = ensureUser(username);
   return { username: user.username, balance: user.total_points };
 }
 
-// Cek saldo + terapkan decay (untuk command !points).
+/** Check the balance and apply decay (used by the `!points` command). */
 function checkPoints(username) {
   const tx = db.transaction(() => {
     const user = ensureUser(username);
-    const decay = applyDecay(username, user.total_points);
+    const decay = applyDecay(user.username, user.total_points);
     if (decay.lost > 0) {
-      db.prepare('UPDATE users SET total_points = ?, last_seen = datetime(\'now\') WHERE id = ?')
+      db.prepare("UPDATE users SET total_points = ?, last_seen = datetime('now') WHERE id = ?")
         .run(decay.balance, user.id);
-      logTransaction(username, -decay.lost, 'decay', `Tier ${decay.tier}`);
+      logTransaction(user.username, -decay.lost, 'decay', `Tier ${decay.tier}`);
     }
-    return { username, balance: decay.balance, decay };
+    return { username: user.username, balance: decay.balance, decay };
   });
   return tx();
 }
 
-// Logika decay "poin basi".
-// TIER 1: saldo >= 5000 -> 15% kemungkinan, hangus 1%-15%.
-// TIER 2: saldo >= 20000 -> 30% kemungkinan, hangus 10%-35%.
+/**
+ * "Stale points" decay:
+ *   Tier 1: balance >= 5000  -> 15% chance, lose 1%-15%
+ *   Tier 2: balance >= 20000 -> 30% chance, lose 10%-35%
+ *
+ * Returns a decay descriptor; the caller decides whether to persist the loss.
+ * Set DECAY_FORCE_LOSE to a positive integer for deterministic tests.
+ */
 function applyDecay(username, currentPoints) {
-  const RESULT = { tier: 0, lost: 0, balance: currentPoints, applied: false };
+  const result = { tier: 0, lost: 0, balance: currentPoints, applied: false };
 
-  const forceLose = process.env.DECAY_FORCE_LOSE;
-  if (forceLose) {
-    const forced = parseInt(forceLose, 10);
-    if (Number.isFinite(forced) && forced > 0 && forced < currentPoints) {
-      RESULT.tier = 1;
-      RESULT.lost = forced;
-      RESULT.balance = currentPoints - forced;
-      RESULT.applied = true;
-      return RESULT;
-    }
+  const forced = Number.parseInt(process.env.DECAY_FORCE_LOSE || config.decayForceLose, 10);
+  if (Number.isFinite(forced) && forced > 0 && forced < currentPoints) {
+    result.tier = 1;
+    result.lost = forced;
+    result.balance = currentPoints - forced;
+    result.applied = true;
+    return result;
   }
 
-  const rnd = () => Math.random();
-  const tier2 = 20000, tier1 = 5000;
-  const chance2 = 0.30, chance1 = 0.15;
+  const tier2 = 20000;
+  const tier1 = 5000;
+  const chance2 = 0.30;
+  const chance1 = 0.15;
+  const roll = Math.random();
 
-  let roll = rnd();
   if (currentPoints >= tier2) {
     if (roll <= chance2) {
-      const pct = rnd() * (0.35 - 0.10) + 0.10;
+      const pct = Math.random() * (0.35 - 0.10) + 0.10;
       const lost = Math.floor(currentPoints * pct);
-      RESULT.tier = 2;
-      RESULT.lost = lost;
-      RESULT.balance = currentPoints - lost;
-      RESULT.applied = true;
+      result.tier = 2;
+      result.lost = lost;
+      result.balance = currentPoints - lost;
+      result.applied = true;
     }
   } else if (currentPoints >= tier1) {
     if (roll <= chance1) {
-      const pct = rnd() * (0.15 - 0.01) + 0.01;
+      const pct = Math.random() * (0.15 - 0.01) + 0.01;
       const lost = Math.floor(currentPoints * pct);
-      RESULT.tier = 1;
-      RESULT.lost = lost;
-      RESULT.balance = currentPoints - lost;
-      RESULT.applied = true;
+      result.tier = 1;
+      result.lost = lost;
+      result.balance = currentPoints - lost;
+      result.applied = true;
     }
   }
 
-  return RESULT;
+  return result;
 }
 
-// Gacha — mesin pengganda poin (atomik).
-// Rate dinamis: saldo kecil -> lebih beruntung, saldo besar -> lebih berisiko.
-// Konfigurasi tier dari tabel gacha_config.
+/**
+ * Gacha: bank-side, atomic point multiplier game.
+ * Dynamic odds: smaller balances are luckier, larger balances are riskier.
+ * Tier selection uses `gacha_config`; profit is bet * random(mult_min, mult_max).
+ */
 function gacha(username, bet) {
   const betInt = Math.floor(Number(bet) || 0);
-  if (betInt < 100) return { ok: false, error: 'min-bet', message: 'Minimal gacha 100 poin' };
+  if (betInt < 100) {
+    return { ok: false, error: 'min-bet', message: 'Minimum gacha bet is 100 points' };
+  }
 
   const tx = db.transaction(() => {
     const user = ensureUser(username);
-    let current = user.total_points;
-
-    const decay = applyDecay(username, current);
-    current = decay.balance;
-    if (decay.lost > 0) logTransaction(username, -decay.lost, 'decay', `Tier ${decay.tier}`);
+    const decay = applyDecay(user.username, user.total_points);
+    let current = decay.balance;
+    if (decay.lost > 0) logTransaction(user.username, -decay.lost, 'decay', `Tier ${decay.tier}`);
 
     if (current < betInt) return { ok: false, error: 'insufficient', balance: current, decay };
 
+    // userFactor shifts the roll: < 1 is riskier, > 1 is luckier.
     let userFactor = 1.0;
     if (current >= 20000) userFactor = 0.85;
     else if (current >= 10000) userFactor = 0.92;
@@ -277,9 +284,9 @@ function gacha(username, bet) {
     const adjustedRoll = Math.max(1, Math.min(100, Math.round(roll * userFactor)));
 
     let chosen = null;
-    for (const t of tiers) {
-      if (adjustedRoll >= t.roll_min && adjustedRoll <= t.roll_max) {
-        chosen = t;
+    for (const tier of tiers) {
+      if (adjustedRoll >= tier.roll_min && adjustedRoll <= tier.roll_max) {
+        chosen = tier;
         break;
       }
     }
@@ -287,19 +294,19 @@ function gacha(username, bet) {
 
     const multiplier = chosen.mult_min + Math.random() * (chosen.mult_max - chosen.mult_min);
     let profit = Math.round(betInt * multiplier);
-    if (chosen.mult_max === 0) profit = -betInt;
-    if (profit > 0 && profit > current) profit = current;
+    if (chosen.mult_max === 0) profit = -betInt; // total burn loses the whole bet
+    if (profit > current) profit = current;      // winnings cannot exceed the balance
 
     const newBalance = current + profit;
-    db.prepare('UPDATE users SET total_points = ?, last_seen = datetime(\'now\') WHERE id = ?')
+    db.prepare("UPDATE users SET total_points = ?, last_seen = datetime('now') WHERE id = ?")
       .run(newBalance, user.id);
-    logTransaction(username, profit, 'gacha', `${chosen.tier} (roll ${roll}, bet ${betInt})`);
+    logTransaction(user.username, profit, 'gacha', `${chosen.tier} (roll ${roll}, bet ${betInt})`);
 
     return {
       ok: true,
-      username,
+      username: user.username,
       bet: betInt,
-      won: profit,
+      won: profit, // positive = win, negative = loss
       result: chosen.tier,
       label: chosen.label || chosen.tier,
       roll,
@@ -310,7 +317,7 @@ function gacha(username, bet) {
   return tx();
 }
 
-// Leaderboard: top N user.
+/** Top N users ordered by balance (with pagination). */
 function leaderboard(limit = 10, offset = 0) {
   const maxLimit = Math.min(100, Math.max(1, Number(limit) || 10));
   const off = Math.max(0, Number(offset) || 0);
@@ -322,7 +329,7 @@ function leaderboard(limit = 10, offset = 0) {
   `).all(maxLimit, off);
 }
 
-// Riwayat transaksi user.
+/** Recent transaction history for one user. */
 function getLog(username, limit = 50) {
   const maxLimit = Math.min(500, Math.max(1, Number(limit) || 50));
   return db.prepare(`

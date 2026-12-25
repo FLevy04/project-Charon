@@ -1,4 +1,4 @@
-// PresentViewer — tambah poin per user (ganti SetYouTubeUserVarById).
+// PresentViewer — credit points for each present viewer (replaces SetYouTubeUserVarById).
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -12,10 +12,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|PresentViewer] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|PresentViewer] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
         Client.DefaultRequestHeaders.Remove("X-API-Key");
@@ -25,7 +25,7 @@ public class CPHInline
         CPH.TryGetArg("isLive", out isLive);
         if (isLive == null)
         {
-            CPH.ShowToastNotification(" ", "Present Viewers - Arg Missing", "isLive missing.", "");
+            CPH.ShowToastNotification(" ", "Present Viewers - Arg Missing", "isLive is missing.", "");
             return false;
         }
         if (isLive != "True") return true;
@@ -58,13 +58,13 @@ public class CPHInline
                 string json = JsonConvert.SerializeObject(payload);
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
                 HttpResponseMessage resp = Client.PostAsync(BankBase + "/api/credit", content)
-                                                  .GetAwaiter().GetResult();
+                                                .GetAwaiter().GetResult();
                 if ((int)resp.StatusCode != 200)
-                    CPH.LogInfo($"[Bank|PresentViewer] Gagal {currentUser}: {(int)resp.StatusCode}");
+                    CPH.LogInfo($"[Charon|PresentViewer] Failed for {currentUser}: {(int)resp.StatusCode}");
             }
             catch (Exception ex)
             {
-                CPH.LogInfo($"[Bank|PresentViewer] ERROR {currentUser}: {ex.Message}");
+                CPH.LogInfo($"[Charon|PresentViewer] ERROR for {currentUser}: {ex.Message}");
             }
         }
         return true;

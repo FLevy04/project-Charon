@@ -1,0 +1,5 @@
+# Never commit local configuration, dependencies, or database files
+node_modules/
+.env
+data/
+*.log

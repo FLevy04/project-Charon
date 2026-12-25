@@ -1,4 +1,4 @@
-// Gacha 2.0 — kirim bet ke Bank, tampilkan hasil bersih (tanpa totalan).
+// Gacha 2.0 — send the bet to Charon Bank and display the net result (no totals).
 using System;
 using System.Net.Http;
 using System.Text;
@@ -14,10 +14,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|Gacha] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|Gacha] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
 
@@ -26,7 +26,7 @@ public class CPHInline
 
         if ((DateTime.Now - _lastGachaTime).TotalSeconds < CooldownSeconds)
         {
-            CPH.SendYouTubeMessage($"@{userName}, tolong jangan spam ya, alat pengganda amoeba ini butuh waktu untuk dingin! ❄️");
+            CPH.SendYouTubeMessage($"@{userName}, please don't spam — this amoeba multiplier machine needs time to cool down! ❄️");
             return false;
         }
 
@@ -36,13 +36,13 @@ public class CPHInline
             betAmount = currentBalance;
         else if (!int.TryParse(rawInput, out betAmount))
         {
-            CPH.SendYouTubeMessage($"@{userName}, format salah! Ketik !gacha <jumlah> atau !gacha all");
+            CPH.SendYouTubeMessage($"@{userName}, wrong format! Type !gacha <amount> or !gacha all");
             return false;
         }
 
         if (betAmount < MinBet)
         {
-            CPH.SendYouTubeMessage($"@{userName}, untuk menghindari spam, minimal gacha {MinBet} ya kak ~");
+            CPH.SendYouTubeMessage($"@{userName}, to prevent spam the minimum gacha bet is {MinBet} points ~");
             return false;
         }
 
@@ -71,13 +71,13 @@ public class CPHInline
                     _lastGachaTime = DateTime.Now;
 
                     string message = won >= 0
-                        ? $"@{userName}, Selamat! poin yang didapat sejumlah {won:N0} ✨"
-                        : $"@{userName}, Yah, kamu kehilangan {(-won):N0} poin 🔥";
+                        ? $"@{userName}, congrats! You gained {won:N0} points ✨"
+                        : $"@{userName}, ouch — you lost {(-won):N0} points 🔥";
                     CPH.SendYouTubeMessage(message);
 
                     int decayLost = (int)(j["decay"]?["lost"] ?? 0);
                     if (decayLost > 0)
-                        CPH.SendYouTubeMessage($"@{userName}, sepertinya {decayLost:N0} poin kamu basi 🥀");
+                        CPH.SendYouTubeMessage($"@{userName}, it looks like {decayLost:N0} of your points went stale 🥀");
 
                     CPH.SetArgument("gachaResult", result);
                     CPH.SetArgument("newPoints", newBalance);
@@ -86,16 +86,16 @@ public class CPHInline
                 }
 
                 if (status == 402)
-                    CPH.SendYouTubeMessage($"Maaf @{userName}, poin kamu kurang untuk gacha {betAmount:N0}.");
+                    CPH.SendYouTubeMessage($"Sorry @{userName}, you don't have enough points for a {betAmount:N0}-point gacha.");
                 else
-                    CPH.SendYouTubeMessage($"@{userName}, gacha gagal ({status}).");
+                    CPH.SendYouTubeMessage($"@{userName}, gacha failed ({status}).");
                 return true;
             }
         }
         catch (Exception ex)
         {
-            CPH.LogInfo($"[Bank|Gacha] ERROR: {ex.Message}");
-            CPH.SendYouTubeMessage($"@{userName}, mesin gacha sedang bermasalah, coba lagi nanti.");
+            CPH.LogInfo($"[Charon|Gacha] ERROR: {ex.Message}");
+            CPH.SendYouTubeMessage($"@{userName}, the gacha machine is having issues — please try again later.");
             return false;
         }
     }

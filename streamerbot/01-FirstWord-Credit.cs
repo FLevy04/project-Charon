@@ -1,4 +1,4 @@
-// First Word — tambah +100 ke Bank (ganti Global Set User Points).
+// First Word — credit +100 points through Charon Bank (replaces Set User Points).
 using System;
 using System.Net.Http;
 using System.Text;
@@ -13,10 +13,10 @@ public class CPHInline
     {
         string userName = args["userName"].ToString();
 
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|FirstWord] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|FirstWord] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
 
@@ -39,7 +39,7 @@ public class CPHInline
         }
         catch (Exception ex)
         {
-            CPH.LogInfo($"[Bank|FirstWord] ERROR: {ex.Message}");
+            CPH.LogInfo($"[Charon|FirstWord] ERROR: {ex.Message}");
             return false;
         }
     }

@@ -1,4 +1,4 @@
-# ===== Umum =====
+# ===== Dependencies & runtime =====
 node_modules/
 .env
 data/
@@ -8,18 +8,6 @@ data/
 *.db-wal
 *.db-shm
 
-# ===== Folder kerja lama (bukan versi bersih) — tidak di-upload =====
-/QuartiaPoints/
-/QuartiaStreamerBot/
-
-# ===== File .md asli (dokumentasi kerja) — tidak di-upload =====
-/Add Points From Chat Window Button.md
-/Command-Sample Redeem.md
-/Command-Youtube Gift Points Actions With Username.md
-/Commands-CheckUserPointBalance.md
-/Gacha.md
-/PointsSQLiteCore.md
-/PresentViewer.md
-/RemovePointsForRedeem.md
-/StreamerCommands-SetPointsName.md
-/firstword.md
+# ===== Editor / OS =====
+.DS_Store
+Thumbs.db

@@ -1,63 +1,88 @@
-# Quartia Points — Sistem Poin Streamer.bot (Bank + Kasir)
+# project-Charon — Streamer Points System
 
-Sistem poin berbasis **Bank SQLite** di luar Streamer.bot, dengan **Streamer.bot
-sebagai kasir**. Data poin terpusat, mudah dilihat, dibandingkan, dan dibackup.
-
-## Arsitektur
+A centralized **SQLite Bank** for streamer viewer points, paired with ready-to-paste
+**Streamer.bot C# templates** (the **Cashier**).
 
 ```
-┌───────────────────────┐   HTTP (X-API-Key)   ┌────────────────────────┐
-│  Streamer.bot (Kasir) │ ───────────────────► │  Bank (Node.js/SQLite)  │
-│   • chat YouTube       │                      │   • saldo & riwayat      │
-│   • semua logika fitur │                      │   • decay, gacha, dsb.  │
-└───────────────────────┘                      └────────────────────────┘
+┌─────────────────────────┐   HTTP (X-API-Key)   ┌──────────────────────────┐
+│  Streamer.bot (Cashier) │ ───────────────────► │  Charon Bank (Node/SQLite)│
+│   • YouTube chat        │                      │   • balances & ledger     │
+│   • feature logic       │                      │   • decay, gacha, etc.    │
+└─────────────────────────┘                      └──────────────────────────┘
 ```
 
-- **Bank** = satu-satunya sumber kebenaran untuk saldo & transaksi (SQLite).
-- **Kasir** = Streamer.bot; memegang semua logika system & efek redeem.
-- Integrasi lewat HTTP + header `X-API-Key`.
+- **Charon Bank** is the single source of truth for balances and transactions.
+- **Streamer.bot** handles chat commands, redemption effects, and viewer messages.
+- Integration uses HTTP JSON with a shared secret in the `X-API-Key` header.
 
-## Isi Repo
+## Repository layout
 
-| Folder | Isi |
-|--------|-----|
-| `QuartiaPoints-Clean/` | **Bank** (Node.js + Express + SQLite) — versi bersih untuk deploy |
-| `QuartiaStreamerBot-Clean/` | **Template C#** untuk Streamer.bot — versi bersih |
+| Folder | Contents |
+|--------|----------|
+| `backend/` | Charon Bank — Node.js + Express + SQLite ledger API |
+| `streamerbot/` | C# sub-action templates for Streamer.bot |
 
-> `QuartiaPoints/` dan `QuartiaStreamerBot/` (tanpa "-Clean") adalah folder kerja
-> aktif; isi bersih adalah versi yang siap di-upload/shared.
+## Quick start
 
-## Mulai Cepat
+**1. Run the Bank:**
 
-**1. Jalankan Bank:**
 ```bash
-cd QuartiaPoints-Clean
+cd backend
 npm install
-cp .env.example .env   # isi API_SECRET dengan string acak/kuat
+cp .env.example .env   # set API_SECRET to a strong random string
 npm start
 ```
 
-**2. Set Global Variable di Streamer.bot:**
-- `QuartiaApiKey` = nilai `API_SECRET` dari `.env` Bank.
+Verify with `curl http://localhost:4440/health`. The database is created
+automatically at `backend/data/charon.db`.
 
-**3. Pasang template C#** ke action yang sesuai (lihat `QuartiaStreamerBot-Clean/README.md`).
+**2. Set the Global Variable in Streamer.bot:**
 
-## Fitur
+- `CharonApiKey` = `API_SECRET` from `backend/.env`.
 
-- First Word (+100), PresentViewer (+10/menit)
-- Redeem (potong atomik, cek + potong dalam satu transaksi)
-- Check Balance + decay ("poin basi")
-- Gift Points (transfer antar user)
-- Gacha 2.0 (RNG bank-side, rate dinamis, hasil bersih)
-- Decay diterapkan di semua alur, dengan notifikasi ke user
-- Leaderboard & riwayat transaksi (untuk web)
+**3. Install the C# templates** into the corresponding actions
+(see [streamerbot/README.md](streamerbot/README.md)).
 
-## Endpoint Bank
+**4. Run the tests** (optional):
 
-Lihat `QuartiaPoints-Clean/README.md` untuk daftar lengkap endpoint.
+```bash
+cd backend
+npm test
+```
 
-## Keamanan
+## Features
 
-- `API_SECRET` di `.env`; semua request wajib header `X-API-Key`.
-- Jangan pernah commit `.env` atau file DB (`data/`).
-- Untuk produksi publik, gunakan reverse-proxy + HTTPS.
+- First Word (+100) and PresentViewer (+10/minute) crediting
+- Redeem with atomic check-and-deduct in a single SQLite transaction
+- Balance check with "stale points" decay
+- Gift Points (transfer between users)
+- Gacha 2.0 (bank-side RNG, dynamic odds, configurable tiers)
+- Decay applied across spend / transfer / gacha / check, with viewer notifications
+- Leaderboard and per-user transaction history
+
+## API overview
+
+See [backend/README.md](backend/README.md) for the full endpoint reference,
+environment variables, decay rules, and gacha configuration.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/health` | Health check |
+| POST | `/api/credit` | Add points |
+| GET | `/api/balance/:username` | Read balance |
+| GET | `/api/check/:username` | Check balance + apply decay |
+| POST | `/api/spend` | Atomic deduction (redeem) |
+| POST | `/api/transfer` | Gift points |
+| POST | `/api/gacha` | Play gacha |
+| GET | `/api/leaderboard` | Top balances |
+| GET | `/api/log/:username` | Transaction history |
+
+## Security
+
+- `API_SECRET` lives in `backend/.env`; all `/api/*` requests require `X-API-Key`.
+- Never commit `.env` or database files (`data/`).
+- For public deployments, put Charon Bank behind a reverse proxy with HTTPS.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

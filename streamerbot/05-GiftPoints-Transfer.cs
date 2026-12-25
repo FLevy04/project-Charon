@@ -1,4 +1,4 @@
-// Gift Points — transfer antar user via Bank (validasi lama dipertahankan).
+// Gift Points — transfer points between users through Charon Bank (existing validations kept).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,10 +26,10 @@ public class CPHInline
 
     public bool Execute()
     {
-        string apiKey = CPH.GetGlobalVar<string>("QuartiaApiKey") ?? "";
+        string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
         if (string.IsNullOrEmpty(apiKey))
         {
-            CPH.LogInfo("[Bank|Gift] ERROR: Global 'QuartiaApiKey' kosong.");
+            CPH.LogInfo("[Charon|Gift] ERROR: Global variable 'CharonApiKey' is empty.");
             return false;
         }
 
@@ -113,7 +113,7 @@ public class CPHInline
                     var j = JObject.Parse(body);
                     int decayLost = (int)(j["decay"]?["lost"] ?? 0);
                     if (decayLost > 0)
-                        CPH.SendYouTubeMessage($"@{user}, sepertinya {decayLost:N0} poin kamu basi 🥀");
+                        CPH.SendYouTubeMessage($"@{user}, it looks like {decayLost:N0} of your points went stale 🥀");
                     return true;
                 }
 
@@ -123,7 +123,7 @@ public class CPHInline
         }
         catch (Exception ex)
         {
-            CPH.LogInfo($"[Bank|Gift] ERROR: {ex.Message}");
+            CPH.LogInfo($"[Charon|Gift] ERROR: {ex.Message}");
             CPH.SetArgument("notEnoughPoints", "True");
             return true;
         }

@@ -20,10 +20,20 @@ Paste the whole file into the target action and compile.
 
 ## Prerequisites
 
-1. Charon Bank is running at `http://localhost:4440` (see `../backend`).
-   If you change `PORT` in the Bank's `.env`, update `BankBase` in the `.cs` files.
-2. Set the Streamer.bot **Global Variable `CharonApiKey`** to the value of
-   `API_SECRET` from the Bank's `.env`. Every template reads it automatically.
+1. Charon Bank is running and reachable from the Streamer.bot device (see `../backend`).
+2. Set two **Global Variables** in Streamer.bot (every template reads them automatically):
+   - `CharonApiKey` = `API_SECRET` from the Bank's `.env`
+   - `CharonBankUrl` = base URL of Charon Bank, e.g. `http://192.168.1.10:4440`
+     (no trailing slash; use the Bank device's LAN IP when running on a different device)
+
+To verify the URL from the Streamer.bot device without opening Streamer.bot, run:
+
+```bash
+node ../backend/scripts/check-connection.js http://192.168.1.10:4440 <API_SECRET>
+```
+
+`GET /health` is public and returns `{"ok":true,"service":"project-charon",...}`.
+See `../backend/README.md` for more ways to test the connection.
 
 ## Installation
 
@@ -46,5 +56,5 @@ Paste the whole file into the target action and compile.
 
 ## Security
 
-- Never hardcode `API_SECRET` in C# code — always read the `CharonApiKey` global variable.
-- To rotate the secret, update the Bank's `.env` and the global variable; no code edits needed.
+- Never hardcode `API_SECRET` or the Bank URL in C# code — always read the
+  `CharonApiKey` and `CharonBankUrl` global variables.

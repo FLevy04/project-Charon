@@ -5,19 +5,18 @@ using Newtonsoft.Json.Linq;
 
 public class CPHInline
 {
-    private const string BankBase = "http://localhost:4440";
-
     public bool Execute()
     {
         string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
-        if (string.IsNullOrEmpty(apiKey))
+        string bankBase = (CPH.GetGlobalVar<string>("CharonBankUrl") ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(bankBase))
         {
-            CPH.LogInfo("[Charon|Check] ERROR: Global variable 'CharonApiKey' is empty.");
+            CPH.LogInfo("[Charon|Check] ERROR: Global variable 'CharonApiKey' or 'CharonBankUrl' is empty.");
             return false;
         }
 
         string userName = args["userName"].ToString();
-        string url = BankBase + "/api/check/" + Uri.EscapeDataString(userName);
+        string url = bankBase + "/api/check/" + Uri.EscapeDataString(userName);
 
         try
         {

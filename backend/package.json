@@ -6,7 +6,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node test/smoke.js && node test/api.test.js"
+    "test": "node test/smoke.js && node test/api.test.js",
+    "check": "node scripts/check-connection.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0",

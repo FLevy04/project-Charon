@@ -7,15 +7,15 @@ using Newtonsoft.Json;
 
 public class CPHInline
 {
-    private const string BankBase = "http://localhost:4440";
     private static readonly HttpClient Client = new HttpClient();
 
     public bool Execute()
     {
         string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
-        if (string.IsNullOrEmpty(apiKey))
+        string bankBase = (CPH.GetGlobalVar<string>("CharonBankUrl") ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(bankBase))
         {
-            CPH.LogInfo("[Charon|PresentViewer] ERROR: Global variable 'CharonApiKey' is empty.");
+            CPH.LogInfo("[Charon|PresentViewer] ERROR: Global variable 'CharonApiKey' or 'CharonBankUrl' is empty.");
             return false;
         }
         Client.DefaultRequestHeaders.Remove("X-API-Key");
@@ -57,7 +57,7 @@ public class CPHInline
                 var payload = new { username = currentUser, amount = pointsPerMinute, reason = "presentviewer" };
                 string json = JsonConvert.SerializeObject(payload);
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
-                HttpResponseMessage resp = Client.PostAsync(BankBase + "/api/credit", content)
+                HttpResponseMessage resp = Client.PostAsync(bankBase + "/api/credit", content)
                                                 .GetAwaiter().GetResult();
                 if ((int)resp.StatusCode != 200)
                     CPH.LogInfo($"[Charon|PresentViewer] Failed for {currentUser}: {(int)resp.StatusCode}");

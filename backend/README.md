@@ -40,6 +40,18 @@ Run the test suite:
 npm test
 ```
 
+Check connectivity from another device (no Streamer.bot required):
+
+```bash
+npm run check -- http://<bank-ip>:4440 <API_SECRET>
+# or directly: node scripts/check-connection.js http://<bank-ip>:4440
+```
+
+`GET /health` is public, so a browser on the Streamer.bot device can simply open
+`http://<bank-ip>:4440/health` and should see
+`{"ok":true,"service":"project-charon","time":"..."}`. Make sure TCP port 4440
+is allowed through the Windows Firewall on the Bank device.
+
 ## Environment variables (`.env`)
 
 | Variable | Description | Default |

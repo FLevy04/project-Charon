@@ -6,7 +6,6 @@ using Newtonsoft.Json;
 
 public class CPHInline
 {
-    private const string BankBase = "http://localhost:4440";
     private const int PointAmount = 100;
 
     public bool Execute()
@@ -14,9 +13,10 @@ public class CPHInline
         string userName = args["userName"].ToString();
 
         string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
-        if (string.IsNullOrEmpty(apiKey))
+        string bankBase = (CPH.GetGlobalVar<string>("CharonBankUrl") ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(bankBase))
         {
-            CPH.LogInfo("[Charon|FirstWord] ERROR: Global variable 'CharonApiKey' is empty.");
+            CPH.LogInfo("[Charon|FirstWord] ERROR: Global variable 'CharonApiKey' or 'CharonBankUrl' is empty.");
             return false;
         }
 
@@ -29,7 +29,7 @@ public class CPHInline
             {
                 client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
-                HttpResponseMessage resp = client.PostAsync(BankBase + "/api/credit", content)
+                HttpResponseMessage resp = client.PostAsync(bankBase + "/api/credit", content)
                                               .GetAwaiter().GetResult();
                 string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 CPH.SetArgument("HttpStatus", (int)resp.StatusCode);

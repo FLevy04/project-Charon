@@ -7,7 +7,6 @@ using Newtonsoft.Json.Linq;
 
 public class CPHInline
 {
-    private const string BankBase = "http://localhost:4440";
     private const int MinBet = 100;
     private static DateTime _lastGachaTime = DateTime.MinValue;
     private const int CooldownSeconds = 10;
@@ -15,9 +14,10 @@ public class CPHInline
     public bool Execute()
     {
         string apiKey = CPH.GetGlobalVar<string>("CharonApiKey") ?? "";
-        if (string.IsNullOrEmpty(apiKey))
+        string bankBase = (CPH.GetGlobalVar<string>("CharonBankUrl") ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(bankBase))
         {
-            CPH.LogInfo("[Charon|Gacha] ERROR: Global variable 'CharonApiKey' is empty.");
+            CPH.LogInfo("[Charon|Gacha] ERROR: Global variable 'CharonApiKey' or 'CharonBankUrl' is empty.");
             return false;
         }
 
@@ -30,7 +30,7 @@ public class CPHInline
             return false;
         }
 
-        int currentBalance = GetBalance(apiKey, userName);
+        int currentBalance = GetBalance(bankBase, apiKey, userName);
         int betAmount;
         if (rawInput.ToLower() == "all" || rawInput.ToLower() == "allin")
             betAmount = currentBalance;
@@ -55,7 +55,7 @@ public class CPHInline
             {
                 client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
-                HttpResponseMessage resp = client.PostAsync(BankBase + "/api/gacha", content)
+                HttpResponseMessage resp = client.PostAsync(bankBase + "/api/gacha", content)
                                               .GetAwaiter().GetResult();
                 string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 int status = (int)resp.StatusCode;
@@ -100,14 +100,14 @@ public class CPHInline
         }
     }
 
-    private static int GetBalance(string apiKey, string userName)
+    private static int GetBalance(string bankBase, string apiKey, string userName)
     {
         try
         {
             using (var client = new HttpClient())
             {
                 client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-                string url = BankBase + "/api/balance/" + Uri.EscapeDataString(userName);
+                string url = bankBase + "/api/balance/" + Uri.EscapeDataString(userName);
                 HttpResponseMessage resp = client.GetAsync(url).GetAwaiter().GetResult();
                 if ((int)resp.StatusCode != 200) return 0;
                 string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();

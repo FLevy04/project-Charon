@@ -36,9 +36,10 @@ npm start
 Verify with `curl http://localhost:4440/health`. The database is created
 automatically at `backend/data/charon.db`.
 
-**2. Set the Global Variable in Streamer.bot:**
+**2. Set the Global Variables in Streamer.bot:**
 
-- `CharonApiKey` = `API_SECRET` from `backend/.env`.
+- `CharonApiKey` = `API_SECRET` from `backend/.env`
+- `CharonBankUrl` = URL of the Bank device, e.g. `http://192.168.1.10:4440`
 
 **3. Install the C# templates** into the corresponding actions
 (see [streamerbot/README.md](streamerbot/README.md)).
@@ -49,6 +50,19 @@ automatically at `backend/data/charon.db`.
 cd backend
 npm test
 ```
+
+### Quick connection check (no Streamer.bot needed)
+
+`GET /health` is public — open `http://<bank-ip>:4440/health` in a browser, or run:
+
+```bash
+cd backend
+npm run check -- http://<bank-ip>:4440 <API_SECRET>
+```
+
+`npm run check` verifies `/health` (reachability + service identity) and, when an
+API key is supplied, an authenticated `/api/leaderboard` call. It works from any
+device with Node.js 18+ by passing the Bank's IP address.
 
 ## Features
 
